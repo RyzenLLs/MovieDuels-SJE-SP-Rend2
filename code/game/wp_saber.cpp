@@ -207,6 +207,21 @@ static qboolean SP_PlayerPower(const gentity_t* self)
 	return (g_superpower->integer && !self->s.number) ? qtrue : qfalse;
 }
 
+// superpower: true while the player is gripping this NPC (the NPC is held by the player)
+static qboolean SP_VictimHeldByPlayer(const gentity_t* victim)
+{
+	if (!g_superpower->integer || !victim || !victim->client || !victim->s.number)
+	{
+		return qfalse;
+	}
+	const gentity_t* player = &g_entities[0];
+	if (!player->client || player->health <= 0)
+	{
+		return qfalse;
+	}
+	return (player->client->ps.forceGripEntityNum == victim->s.number) ? qtrue : qfalse;
+}
+
 int WP_AbsorbConversion(const gentity_t* attacked, int atd_abs_level, int at_power, int at_power_level,
 	int at_force_spent, const gentity_t* attacker = nullptr);
 void WP_ForcePowerStart(gentity_t* self, forcePowers_t force_power, int override_amt);
@@ -44080,6 +44095,10 @@ qboolean WP_ForcePowerUsable(const gentity_t* self, const forcePowers_t force_po
 		//don't know this power
 		return qfalse;
 	}
+	if (SP_VictimHeldByPlayer(self))
+	{
+		return qfalse; // superpower: a gripped NPC can't use any Force power
+	}
 	if (self->NPC && self->NPC->aiFlags & NPCAI_ROSH)
 	{
 		if (1 << force_power & FORCE_POWERS_ROSH_FROM_TWINS)
@@ -45011,6 +45030,11 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 	vec3_t angles, dir, grip_org, grip_ent_org;
 	float dist = 0.0f;
 	extern usercmd_t ucmd;
+
+	if (SP_VictimHeldByPlayer(self))
+	{
+		return; // superpower: a gripped NPC can't run any Force power
+	}
 
 	switch (static_cast<int>(force_power))
 	{
@@ -46822,6 +46846,18 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 
 	// a Repulse blast due at its throw frame, the saber back on after the throw
 	WP_RepulsePending(self);
+
+	// superpower: an NPC held by the player's grip drops every active Force power
+	if (SP_VictimHeldByPlayer(self))
+	{
+		for (i = 0; i < NUM_FORCE_POWERS; i++)
+		{
+			if (self->client->ps.forcePowersActive & (1 << i))
+			{
+				WP_ForcePowerStop(self, (forcePowers_t)i);
+			}
+		}
+	}
 
 	if (self->health <= 0)
 	{
