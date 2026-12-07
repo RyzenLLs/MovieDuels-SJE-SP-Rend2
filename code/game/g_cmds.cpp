@@ -3151,9 +3151,9 @@ static void Cmd_Superpower_f(gentity_t* ent)
 	gi.cvar_set("g_superpower", g_superpower->integer ? "0" : "1");
 
 	if (g_superpower->integer)
-		msg = "superpower ON: your Force powers always succeed on NPCs, Force attacks on you are always repelled\n";
+		msg = "SUPERPOWER v7 - ON: your Force powers always succeed on NPCs, Force attacks on you are always repelled\n";
 	else
-		msg = "superpower OFF\n";
+		msg = "SUPERPOWER v7 - OFF\n";
 
 	gi.SendServerCommand(ent - g_entities, "print \"%s\"", msg);
 }

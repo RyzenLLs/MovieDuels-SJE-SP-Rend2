@@ -202,8 +202,13 @@ extern void G_KnockOffVehicle(gentity_t* pRider, const gentity_t* self, qboolean
 extern qboolean PM_LockedAnim(int anim);
 extern qboolean Rosh_BeingHealed(const gentity_t* self);
 extern qboolean G_OkayToLean(const playerState_t* ps, const usercmd_t* cmd, qboolean interruptOkay);
+static qboolean SP_PlayerPower(const gentity_t* self)
+{
+	return (g_superpower->integer && !self->s.number) ? qtrue : qfalse;
+}
+
 int WP_AbsorbConversion(const gentity_t* attacked, int atd_abs_level, int at_power, int at_power_level,
-	int at_force_spent);
+	int at_force_spent, const gentity_t* attacker = nullptr);
 void WP_ForcePowerStart(gentity_t* self, forcePowers_t force_power, int override_amt);
 void WP_ForcePowerStop(gentity_t* self, forcePowers_t force_power);
 qboolean WP_ForcePowerUsable(const gentity_t* self, forcePowers_t force_power, int override_amt);
@@ -26301,7 +26306,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 					power_use,
 					power_level,
 					forcePowerNeeded[self->client->ps.forcePowerLevel[
-						power_use]]);
+						power_use]], self);
 				if (push_target[x]->client->NPC_class == CLASS_ASSASSIN_DROID ||
 					push_target[x]->client->NPC_class == CLASS_HAZARD_TROOPER ||
 					push_target[x]->client->NPC_class == CLASS_DROIDEKA)
@@ -27943,7 +27948,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 				int mod_power_level = WP_AbsorbConversion(push_target[x],
 					push_target[x]->client->ps.forcePowerLevel[FP_ABSORB], power_use,
 					power_level,
-					forcePowerNeeded[self->client->ps.forcePowerLevel[power_use]]);
+					forcePowerNeeded[self->client->ps.forcePowerLevel[power_use]], self);
 				if (push_target[x]->client->NPC_class == CLASS_ASSASSIN_DROID ||
 					push_target[x]->client->NPC_class == CLASS_HAZARD_TROOPER ||
 					push_target[x]->client->NPC_class == CLASS_DROIDEKA)
@@ -29960,7 +29965,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 						power_use,
 						power_level,
 						forcePowerNeeded[self->client->ps.forcePowerLevel[
-							power_use]]);
+							power_use]], self);
 
 					if (push_target[x]->client->NPC_class == CLASS_ASSASSIN_DROID ||
 						push_target[x]->client->NPC_class == CLASS_DROIDEKA ||
@@ -31074,7 +31079,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 						power_use,
 						power_level,
 						forcePowerNeeded[self->client->ps.forcePowerLevel[
-							power_use]]);
+							power_use]], self);
 
 					if (push_target[x]->client->NPC_class == CLASS_ASSASSIN_DROID ||
 						push_target[x]->client->NPC_class == CLASS_DROIDEKA ||
@@ -32575,7 +32580,7 @@ static void ForceRepulseThrow(gentity_t* self, int charge_time, const qboolean b
 
 			int mod_power_level = WP_AbsorbConversion(push_target[x], push_target[x]->client->ps.forcePowerLevel[FP_ABSORB],
 				powerUse, power_level,
-				forcePowerNeeded[self->client->ps.forcePowerLevel[powerUse]]);
+				forcePowerNeeded[self->client->ps.forcePowerLevel[powerUse]], self);
 			if (push_target[x]->client->NPC_class == CLASS_ASSASSIN_DROID ||
 				push_target[x]->client->NPC_class == CLASS_HAZARD_TROOPER ||
 				push_target[x]->client->NPC_class == CLASS_DROIDEKA)
@@ -34453,7 +34458,11 @@ void ForceGrip(gentity_t* self)
 
 		traceEnt = &g_entities[tr.entityNum];
 	}
-	if (traceEnt && traceEnt->client && traceEnt->client->ps.repulseChargeStart)
+	if (g_superpower->integer && traceEnt && traceEnt->client && !traceEnt->s.number && self->s.number)
+	{
+		return; // superpower: NPC grip can't hold the player
+	}
+	if (!SP_PlayerPower(self) && traceEnt && traceEnt->client && traceEnt->client->ps.repulseChargeStart)
 	{
 		return; // charging Force Repulse: can't be gripped (2026-10-12)
 	}
@@ -34497,18 +34506,18 @@ void ForceGrip(gentity_t* self)
 
 	if (traceEnt->client)
 	{
-		if (traceEnt->client->ps.forceJumpZStart)
+		if (!SP_PlayerPower(self) && traceEnt->client->ps.forceJumpZStart)
 		{
 			//can't catch them in mid force jump - FIXME: maybe base it on velocity?
 			return;
 		}
-		if (traceEnt->client->ps.pullAttackTime > level.time)
+		if (!SP_PlayerPower(self) && traceEnt->client->ps.pullAttackTime > level.time)
 		{
 			//can't grip someone who is being pull-attacked or is pull-attacking
 			return;
 		}
 
-		if (!Q_stricmp("Yoda", traceEnt->NPC_type)
+		if (!SP_PlayerPower(self) && (!Q_stricmp("Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("T_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ep2", traceEnt->NPC_type)
@@ -34520,7 +34529,7 @@ void ForceGrip(gentity_t* self)
 			|| !Q_stricmp("md_sidious", traceEnt->NPC_type)
 			|| !Q_stricmp("md_sidious_ep3_red", traceEnt->NPC_type)
 			|| !Q_stricmp("md_pal_mof", traceEnt->NPC_type)
-			|| char_is_force_user_attacker(traceEnt))
+			|| (char_is_force_user_attacker(traceEnt) && !SP_PlayerPower(self))))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -34544,7 +34553,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 
-		if (jedi_jedi_master_high(traceEnt))
+		if (!SP_PlayerPower(self) && (jedi_jedi_master_high(traceEnt) && !SP_PlayerPower(self)))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -34579,7 +34588,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 
-		switch (traceEnt->client->NPC_class)
+		switch (SP_PlayerPower(self) ? -1 : static_cast<int>(traceEnt->client->NPC_class))
 		{
 		case CLASS_GALAKMECH: //cant grip him, he's in armor
 			G_AddVoiceEvent(traceEnt, Q_irand(EV_PUSHED1, EV_PUSHED3), Q_irand(3000, 5000));
@@ -34683,15 +34692,15 @@ void ForceGrip(gentity_t* self)
 			//FIXME: maybe can pull them out?
 			return;
 		}
-		if (self->enemy && traceEnt != self->enemy && traceEnt->client->playerTeam == self->client->playerTeam)
+		if (!SP_PlayerPower(self) && self->enemy && traceEnt != self->enemy && traceEnt->client->playerTeam == self->client->playerTeam)
 		{
 			//can't accidentally grip your teammate in combat
 			return;
 		}
 		//=CHECKABSORB===
-		if (-1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRIP,
+		if (!SP_PlayerPower(self) && -1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRIP,
 			self->client->ps.forcePowerLevel[FP_GRIP],
-			forcePowerNeeded[self->client->ps.forcePowerLevel[FP_GRIP]]))
+			forcePowerNeeded[self->client->ps.forcePowerLevel[FP_GRIP]], self))
 		{
 			//WP_ForcePowerStop( self, FP_GRIP );
 			return;
@@ -34736,7 +34745,7 @@ void ForceGrip(gentity_t* self)
 		G_AddVoiceEvent(traceEnt, Q_irand(EV_PUSHED1, EV_PUSHED3), 2000);
 
 		if (self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_2 || traceEnt->s.weapon == WP_SABER && !
-			jedi_jedi_master_high(traceEnt))
+			(jedi_jedi_master_high(traceEnt) && !SP_PlayerPower(self)))
 		{
 			//if we pick up & carry, drop their weap
 			if (traceEnt->s.weapon
@@ -36594,6 +36603,10 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 {
 	qboolean lightning_blocked = qfalse;
 	qboolean is_class_guard = qfalse;
+	if (g_superpower->integer && traceEnt->client && !traceEnt->s.number && self->s.number)
+	{
+		return; // superpower: NPC lightning never hurts the player
+	}
 
 	if (WP_IsScriptInvisible(traceEnt))
 	{// a script-invisible NPC (set_invisible) is not there: no force reaction
@@ -36604,7 +36617,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 		if (!in_camera
 			&& traceEnt->health > 0)
 		{
-			if ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
+			if (!SP_PlayerPower(self) && ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep1_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep2_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep3_Yoda", traceEnt->NPC_type) ||
@@ -36612,7 +36625,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 				!Q_stricmp("md_yoda_ep2", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_ot", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_hr", traceEnt->NPC_type) ||
-				char_is_force_user_attacker(traceEnt))
+				(char_is_force_user_attacker(traceEnt) && !SP_PlayerPower(self)))
 				&& traceEnt->s.weapon == WP_SABER
 				&& traceEnt->client->ps.SaberActive()
 				&& !traceEnt->client->ps.saberInFlight
@@ -36622,7 +36635,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 				&& !PM_SuperBreakLoseAnim(traceEnt->client->ps.torsoAnim)
 				&& !PM_SuperBreakWinAnim(traceEnt->client->ps.torsoAnim)
 				&& !PM_SaberInSpecialAttack(traceEnt->client->ps.torsoAnim)
-				&& !PM_InSpecialJump(traceEnt->client->ps.torsoAnim))
+				&& !PM_InSpecialJump(traceEnt->client->ps.torsoAnim)))
 			{
 				//saber can block lightning
 				//make them do a parry
@@ -36672,7 +36685,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 					Com_Printf(S_COLOR_RED"JKA Mode NPC Saber Lightning Block No Force Correct\n");
 				}
 			}
-			else if ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
+			else if (!SP_PlayerPower(self) && ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep1_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep2_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep3_Yoda", traceEnt->NPC_type) ||
@@ -36680,7 +36693,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 				!Q_stricmp("md_yoda_ep2", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_ot", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_hr", traceEnt->NPC_type) ||
-				char_is_force_user_attacker(traceEnt))
+				(char_is_force_user_attacker(traceEnt) && !SP_PlayerPower(self)))
 				&& traceEnt->s.weapon == WP_MELEE ||
 				traceEnt->s.weapon == WP_NONE ||
 				traceEnt->client->ps.weapon == WP_SABER && !traceEnt->client->ps.SaberActive()
@@ -36688,7 +36701,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 				&& !PM_InRoll(&traceEnt->client->ps)
 				&& traceEnt->client->ps.groundEntityNum != ENTITYNUM_NONE
 				&& !PM_RunningAnim(traceEnt->client->ps.legsAnim)
-				&& InFOV(self->currentOrigin, traceEnt->currentOrigin, traceEnt->client->ps.viewangles, 20, 35))
+				&& InFOV(self->currentOrigin, traceEnt->currentOrigin, traceEnt->client->ps.viewangles, 20, 35)))
 			{
 				if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 				{
@@ -37236,7 +37249,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 			{
 				modPowerLevel = WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB],
 					FP_LIGHTNING,
-					self->client->ps.forcePowerLevel[FP_LIGHTNING], 1);
+					self->client->ps.forcePowerLevel[FP_LIGHTNING], 1, self);
 			}
 
 			if (modPowerLevel != -1)
@@ -37405,7 +37418,7 @@ static void ForceLightningDamage_AMD(gentity_t* self, gentity_t* traceEnt, vec3_
 		if (!in_camera
 			&& traceEnt->health > 0)
 		{
-			if ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
+			if (!SP_PlayerPower(self) && ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep1_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep2_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep3_Yoda", traceEnt->NPC_type) ||
@@ -37413,7 +37426,7 @@ static void ForceLightningDamage_AMD(gentity_t* self, gentity_t* traceEnt, vec3_
 				!Q_stricmp("md_yoda_ep2", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_ot", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_hr", traceEnt->NPC_type) ||
-				char_is_force_user_attacker(traceEnt))
+				(char_is_force_user_attacker(traceEnt) && !SP_PlayerPower(self)))
 				&& traceEnt->s.weapon == WP_SABER
 				&& traceEnt->client->ps.SaberActive()
 				&& !traceEnt->client->ps.saberInFlight
@@ -37424,7 +37437,7 @@ static void ForceLightningDamage_AMD(gentity_t* self, gentity_t* traceEnt, vec3_
 				&& !PM_SuperBreakLoseAnim(traceEnt->client->ps.torsoAnim)
 				&& !PM_SuperBreakWinAnim(traceEnt->client->ps.torsoAnim)
 				&& !PM_SaberInSpecialAttack(traceEnt->client->ps.torsoAnim)
-				&& !PM_InSpecialJump(traceEnt->client->ps.torsoAnim))
+				&& !PM_InSpecialJump(traceEnt->client->ps.torsoAnim)))
 			{
 				//saber can block lightning
 				//make them do a parry
@@ -37474,7 +37487,7 @@ static void ForceLightningDamage_AMD(gentity_t* self, gentity_t* traceEnt, vec3_
 					Com_Printf(S_COLOR_RED"AMD Mode NPC Saber Lightning Block No Force Correct\n");
 				}
 			}
-			else if ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
+			else if (!SP_PlayerPower(self) && ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep1_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep2_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep3_Yoda", traceEnt->NPC_type) ||
@@ -37482,14 +37495,14 @@ static void ForceLightningDamage_AMD(gentity_t* self, gentity_t* traceEnt, vec3_
 				!Q_stricmp("md_yoda_ep2", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_ot", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_hr", traceEnt->NPC_type) ||
-				char_is_force_user_attacker(traceEnt))
+				(char_is_force_user_attacker(traceEnt) && !SP_PlayerPower(self)))
 				&& traceEnt->s.weapon == WP_MELEE || traceEnt->s.weapon == WP_NONE || traceEnt->client->ps.weapon ==
 				WP_SABER && !traceEnt->client->ps.SaberActive()
 				&& !PM_InKnockDown(&traceEnt->client->ps)
 				&& !PM_InRoll(&traceEnt->client->ps)
 				&& traceEnt->client->ps.groundEntityNum != ENTITYNUM_NONE
 				&& !PM_RunningAnim(traceEnt->client->ps.legsAnim)
-				&& InFOV(self->currentOrigin, traceEnt->currentOrigin, traceEnt->client->ps.viewangles, 20, 35))
+				&& InFOV(self->currentOrigin, traceEnt->currentOrigin, traceEnt->client->ps.viewangles, 20, 35)))
 			{
 				if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 				{
@@ -38298,7 +38311,7 @@ static void ForceLightningDamage_AMD(gentity_t* self, gentity_t* traceEnt, vec3_
 			{
 				mod_power_level = WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB],
 					FP_LIGHTNING,
-					self->client->ps.forcePowerLevel[FP_LIGHTNING], 1);
+					self->client->ps.forcePowerLevel[FP_LIGHTNING], 1, self);
 			}
 
 			if (mod_power_level != -1)
@@ -38471,7 +38484,7 @@ static void ForceLightningDamage_MD(gentity_t* self, gentity_t* traceEnt, vec3_t
 		if (!in_camera
 			&& traceEnt->health > 0)
 		{
-			if ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
+			if (!SP_PlayerPower(self) && ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep1_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep2_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep3_Yoda", traceEnt->NPC_type) ||
@@ -38479,7 +38492,7 @@ static void ForceLightningDamage_MD(gentity_t* self, gentity_t* traceEnt, vec3_t
 				!Q_stricmp("md_yoda_ep2", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_ot", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_hr", traceEnt->NPC_type) ||
-				char_is_force_user_attacker(traceEnt))
+				(char_is_force_user_attacker(traceEnt) && !SP_PlayerPower(self)))
 				&& traceEnt->s.weapon == WP_SABER
 				&& traceEnt->client->ps.SaberActive()
 				&& !traceEnt->client->ps.saberInFlight
@@ -38490,7 +38503,7 @@ static void ForceLightningDamage_MD(gentity_t* self, gentity_t* traceEnt, vec3_t
 				&& !PM_SuperBreakLoseAnim(traceEnt->client->ps.torsoAnim)
 				&& !PM_SuperBreakWinAnim(traceEnt->client->ps.torsoAnim)
 				&& !PM_SaberInSpecialAttack(traceEnt->client->ps.torsoAnim)
-				&& !PM_InSpecialJump(traceEnt->client->ps.torsoAnim))
+				&& !PM_InSpecialJump(traceEnt->client->ps.torsoAnim)))
 			{
 				//saber can block lightning
 				//make them do a parry
@@ -38540,7 +38553,7 @@ static void ForceLightningDamage_MD(gentity_t* self, gentity_t* traceEnt, vec3_t
 					Com_Printf(S_COLOR_RED"MD Mode NPC Saber Lightning Block No Force Correct\n");
 				}
 			}
-			else if ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
+			else if (!SP_PlayerPower(self) && ((!Q_stricmp("Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep1_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep2_Yoda", traceEnt->NPC_type) ||
 				!Q_stricmp("Ep3_Yoda", traceEnt->NPC_type) ||
@@ -38548,14 +38561,14 @@ static void ForceLightningDamage_MD(gentity_t* self, gentity_t* traceEnt, vec3_t
 				!Q_stricmp("md_yoda_ep2", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_ot", traceEnt->NPC_type) ||
 				!Q_stricmp("md_yoda_hr", traceEnt->NPC_type) ||
-				char_is_force_user_attacker(traceEnt))
+				(char_is_force_user_attacker(traceEnt) && !SP_PlayerPower(self)))
 				&& traceEnt->s.weapon == WP_MELEE || traceEnt->s.weapon == WP_NONE || traceEnt->client->ps.weapon ==
 				WP_SABER && !traceEnt->client->ps.SaberActive()
 				&& !PM_InKnockDown(&traceEnt->client->ps)
 				&& !PM_InRoll(&traceEnt->client->ps)
 				&& traceEnt->client->ps.groundEntityNum != ENTITYNUM_NONE
 				&& !PM_RunningAnim(traceEnt->client->ps.legsAnim)
-				&& InFOV(self->currentOrigin, traceEnt->currentOrigin, traceEnt->client->ps.viewangles, 20, 35))
+				&& InFOV(self->currentOrigin, traceEnt->currentOrigin, traceEnt->client->ps.viewangles, 20, 35)))
 			{
 				if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 				{
@@ -39108,7 +39121,7 @@ static void ForceLightningDamage_MD(gentity_t* self, gentity_t* traceEnt, vec3_t
 			{
 				modPowerLevel = WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB],
 					FP_LIGHTNING,
-					self->client->ps.forcePowerLevel[FP_LIGHTNING], 1);
+					self->client->ps.forcePowerLevel[FP_LIGHTNING], 1, self);
 			}
 
 			if (modPowerLevel != -1)
@@ -39703,14 +39716,14 @@ qboolean ForceDrain2(gentity_t* self)
 			//can't catch them in mid air
 			return qfalse;
 		}
-		if (!Q_stricmp("Yoda", traceEnt->NPC_type)
+		if (!SP_PlayerPower(self) && (!Q_stricmp("Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("T_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ep2", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ot", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_hr", traceEnt->NPC_type)
 			|| !Q_stricmp("T_Palpatine_sith", traceEnt->NPC_type)
-			|| char_is_force_user_attacker(traceEnt))
+			|| (char_is_force_user_attacker(traceEnt) && !SP_PlayerPower(self))))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -39734,7 +39747,7 @@ qboolean ForceDrain2(gentity_t* self)
 			return qtrue;
 		}
 
-		if (jedi_jedi_master_high(traceEnt))
+		if ((jedi_jedi_master_high(traceEnt) && !SP_PlayerPower(self)))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -40048,7 +40061,7 @@ static void ForceDrainDamage(gentity_t* self, gentity_t* traceEnt, vec3_t dir, v
 			{
 				mod_power_level = WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB],
 					FP_DRAIN,
-					self->client->ps.forcePowerLevel[FP_DRAIN], 0);
+					self->client->ps.forcePowerLevel[FP_DRAIN], 0, self);
 			}
 
 			if (mod_power_level != -1)
@@ -42439,7 +42452,7 @@ void ForceStasis(gentity_t* self)
 		const int mod_power_level = WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB],
 			FP_STASIS,
 			self->client->ps.forcePowerLevel[FP_STASIS],
-			forcePowerNeeded[FP_STASIS]);
+			forcePowerNeeded[FP_STASIS], self);
 		int actual_power_level = 0;
 		if (mod_power_level == -1)
 		{
@@ -42516,7 +42529,7 @@ void ForceStasis(gentity_t* self)
 		const int mod_power_level = WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB],
 			FP_STASIS,
 			self->client->ps.forcePowerLevel[FP_STASIS],
-			forcePowerNeeded[FP_STASIS]);
+			forcePowerNeeded[FP_STASIS], self);
 		int actual_power_level = 0;
 		if (mod_power_level == -1)
 		{
@@ -42568,7 +42581,7 @@ void ForceStasis(gentity_t* self)
 		const int mod_power_level = WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB],
 			FP_STASIS,
 			self->client->ps.forcePowerLevel[FP_STASIS],
-			forcePowerNeeded[FP_STASIS]);
+			forcePowerNeeded[FP_STASIS], self);
 		int actual_power_level = 0;
 		if (mod_power_level == -1)
 		{
@@ -42620,7 +42633,7 @@ void ForceStasis(gentity_t* self)
 		const int mod_power_level = WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB],
 			FP_STASIS,
 			self->client->ps.forcePowerLevel[FP_STASIS],
-			forcePowerNeeded[FP_STASIS]);
+			forcePowerNeeded[FP_STASIS], self);
 		int actual_power_level = 0;
 		if (mod_power_level == -1)
 		{
@@ -42806,7 +42819,11 @@ void ForceGrasp(gentity_t* self)
 
 		traceEnt = &g_entities[tr.entityNum];
 	}
-	if (traceEnt && traceEnt->client && traceEnt->client->ps.repulseChargeStart)
+	if (g_superpower->integer && traceEnt && traceEnt->client && !traceEnt->s.number && self->s.number)
+	{
+		return; // superpower: NPC grip can't hold the player
+	}
+	if (!SP_PlayerPower(self) && traceEnt && traceEnt->client && traceEnt->client->ps.repulseChargeStart)
 	{
 		return; // charging Force Repulse: can't be gripped (2026-10-12)
 	}
@@ -42859,13 +42876,13 @@ void ForceGrasp(gentity_t* self)
 			//can't grip someone who is being pull-attacked or is pull-attacking
 			return;
 		}
-		if (!Q_stricmp("Yoda", traceEnt->NPC_type)
+		if (!SP_PlayerPower(self) && (!Q_stricmp("Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("T_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ep2", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ot", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_hr", traceEnt->NPC_type)
-			|| char_is_force_user_attacker(traceEnt))
+			|| (char_is_force_user_attacker(traceEnt) && !SP_PlayerPower(self))))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -42889,7 +42906,7 @@ void ForceGrasp(gentity_t* self)
 			return;
 		}
 
-		if (jedi_jedi_master_high(traceEnt))
+		if ((jedi_jedi_master_high(traceEnt) && !SP_PlayerPower(self)))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -43036,7 +43053,7 @@ void ForceGrasp(gentity_t* self)
 		//=CHECKABSORB===
 		if (-1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRASP,
 			self->client->ps.forcePowerLevel[FP_GRASP],
-			forcePowerNeeded[self->client->ps.forcePowerLevel[FP_GRASP]]))
+			forcePowerNeeded[self->client->ps.forcePowerLevel[FP_GRASP]], self))
 		{
 			//WP_ForcePowerStop( self, FP_GRIP );
 			return;
@@ -43597,8 +43614,13 @@ void ForceJediRepulse(gentity_t* self)
 
 int WP_AbsorbConversion(const gentity_t* attacked, const int atd_abs_level, const int at_power,
 	const int at_power_level,
-	const int at_force_spent)
+	const int at_force_spent, const gentity_t* attacker)
 {
+	if (attacker && SP_PlayerPower(attacker))
+	{
+		return -1; // superpower: the player's Force attacks are never absorbed
+	}
+
 	if (at_power != FP_LIGHTNING &&
 		at_power != FP_DRAIN &&
 		at_power != FP_GRIP &&
@@ -45160,7 +45182,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			}
 			else
 #endif
-				if (self->client->ps.forcePowerLevel[FP_GRIP] == FORCE_LEVEL_1
+				if (!SP_PlayerPower(self) && self->client->ps.forcePowerLevel[FP_GRIP] == FORCE_LEVEL_1
 					&& grip_ent->client
 					&& grip_ent->client->ps.groundEntityNum == ENTITYNUM_NONE
 					&& grip_ent->client->moveType != MT_FLYSWIM)
@@ -45223,7 +45245,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			{
 				grip_level = WP_AbsorbConversion(grip_ent, grip_ent->client->ps.forcePowerLevel[FP_ABSORB], FP_GRIP,
 					self->client->ps.forcePowerLevel[FP_GRIP],
-					forcePowerNeeded[grip_level]);
+					forcePowerNeeded[grip_level], self);
 			}
 			if (!grip_level)
 			{
@@ -45254,7 +45276,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			//how far are they
 			dist = Distance(self->client->renderInfo.handLPoint, grip_ent_org);
 
-			if (self->client->ps.forcePowerLevel[FP_GRIP] == FORCE_LEVEL_2 &&
+			if (!SP_PlayerPower(self) && self->client->ps.forcePowerLevel[FP_GRIP] == FORCE_LEVEL_2 &&
 				(!InFront(grip_ent_org, self->client->renderInfo.handLPoint, self->client->ps.viewangles, 0.3f) ||
 					DistanceSquared(grip_ent_org, self->client->renderInfo.handLPoint) > FORCE_GRIP_DIST_SQUARED))
 			{
@@ -45914,7 +45936,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				int drain_level = WP_AbsorbConversion(drain_ent, drain_ent->client->ps.forcePowerLevel[FP_ABSORB],
 					FP_DRAIN,
 					self->client->ps.forcePowerLevel[FP_DRAIN],
-					forcePowerNeeded[self->client->ps.forcePowerLevel[FP_DRAIN]]);
+					forcePowerNeeded[self->client->ps.forcePowerLevel[FP_DRAIN]], self);
 				if (drain_level && drain_level == -1
 					|| Q_irand(drain_level, 3) < 3)
 				{
@@ -46093,7 +46115,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				grip_level = WP_AbsorbConversion(grip_ent, grip_ent->client->ps.forcePowerLevel[FP_ABSORB],
 					FP_GRASP,
 					self->client->ps.forcePowerLevel[FP_GRASP],
-					forcePowerNeeded[grip_level]);
+					forcePowerNeeded[grip_level], self);
 			}
 			if (!grip_level)
 			{
@@ -46793,6 +46815,10 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 
 	if (!self || !self->client)
 		return;
+	if (g_superpower->integer && !self->s.number && self->health > 0)
+	{
+		self->client->ps.forcePower = self->client->ps.forcePowerMax; // superpower: force points always full
+	}
 
 	// a Repulse blast due at its throw frame, the saber back on after the throw
 	WP_RepulsePending(self);
