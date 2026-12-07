@@ -45221,7 +45221,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				WP_ForcePowerStop(self, FP_GRIP);
 				return;
 			}
-			if (grip_ent->client
+			if (!SP_PlayerPower(self) && grip_ent->client
 				&& grip_ent->health > 0 //dead dudes don't fly
 				&& (grip_ent->client->NPC_class == CLASS_BOBAFETT || grip_ent->client->NPC_class ==
 					CLASS_MANDALORIAN
@@ -45242,7 +45242,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				WP_ForcePowerStop(self, FP_GRIP);
 				return;
 			}
-			if (grip_ent->NPC
+			if (!SP_PlayerPower(self) && grip_ent->NPC
 				&& grip_ent->client
 				&& grip_ent->client->ps.forcePowersKnown
 				&& (grip_ent->client->NPC_class == CLASS_REBORN || grip_ent->client->ps.weapon == WP_SABER &&
@@ -45341,9 +45341,9 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				trace_t grip_trace;
 				gi.trace(&grip_trace, self->client->renderInfo.handLPoint, nullptr, nullptr, grip_ent_org,
 					ENTITYNUM_NONE, MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
-				if (grip_trace.startsolid
+				if (!SP_PlayerPower(self) && (grip_trace.startsolid
 					|| grip_trace.allsolid
-					|| grip_trace.fraction < 1.0f)
+					|| grip_trace.fraction < 1.0f))
 				{
 					//no clear trace, drop them
 					WP_ForcePowerStop(self, FP_GRIP);
@@ -46090,7 +46090,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				WP_ForcePowerStop(self, FP_GRASP);
 				return;
 			}
-			if (grip_ent->client
+			if (!SP_PlayerPower(self) && grip_ent->client
 				&& grip_ent->health > 0 //dead dudes don't fly
 				&& (grip_ent->client->NPC_class == CLASS_BOBAFETT || grip_ent->client->NPC_class ==
 					CLASS_MANDALORIAN
@@ -46111,7 +46111,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				WP_ForcePowerStop(self, FP_GRASP);
 				return;
 			}
-			if (grip_ent->NPC
+			if (!SP_PlayerPower(self) && grip_ent->NPC
 				&& grip_ent->client
 				&& grip_ent->client->ps.forcePowersKnown
 				&& (grip_ent->client->NPC_class == CLASS_REBORN || grip_ent->client->ps.weapon == WP_SABER &&
@@ -46213,9 +46213,9 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				trace_t grip_trace;
 				gi.trace(&grip_trace, self->client->renderInfo.handLPoint, nullptr, nullptr, grip_ent_org,
 					ENTITYNUM_NONE, MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
-				if (grip_trace.startsolid
+				if (!SP_PlayerPower(self) && (grip_trace.startsolid
 					|| grip_trace.allsolid
-					|| grip_trace.fraction < 1.0f)
+					|| grip_trace.fraction < 1.0f))
 				{
 					//no clear trace, drop them
 					WP_ForcePowerStop(self, FP_GRASP);

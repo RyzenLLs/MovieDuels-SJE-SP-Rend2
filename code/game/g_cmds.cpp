@@ -3144,6 +3144,78 @@ static void Cmd_SaberDrop_f(gentity_t* ent, const int saberNum)
 	}
 }
 
+// superpower: time freeze and single-target drain, aimed at the NPC the player is looking at
+static int sp_freeze_next_time = 0;
+static int sp_drain_next_time = 0;
+
+static gentity_t* SP_AimedNPC(gentity_t* ent)
+{
+	vec3_t start, end, fwd;
+	trace_t tr;
+
+	AngleVectors(ent->client->ps.viewangles, fwd, nullptr, nullptr);
+	VectorCopy(ent->client->renderInfo.eyePoint, start);
+	VectorMA(start, 2048.0f, fwd, end);
+	gi.trace(&tr, start, nullptr, nullptr, end, ent->s.number, MASK_SHOT, static_cast<EG2_Collision>(0), 0);
+	if (tr.entityNum >= ENTITYNUM_WORLD)
+	{
+		return nullptr;
+	}
+	gentity_t* target = &g_entities[tr.entityNum];
+	if (!target->client || !target->s.number || !target->NPC || target->health <= 0)
+	{
+		return nullptr;
+	}
+	return target;
+}
+
+static void Cmd_SuperpowerFreeze_f(gentity_t* ent)
+{
+	if (!g_superpower->integer)
+	{
+		gi.SendServerCommand(ent - g_entities, "print \"%s\"", "type superpower first\n");
+		return;
+	}
+	if (level.time < sp_freeze_next_time)
+	{
+		gi.SendServerCommand(ent - g_entities, "print \"%s\"", "freeze is recharging\n");
+		return;
+	}
+	gentity_t* target = SP_AimedNPC(ent);
+	if (!target)
+	{
+		gi.SendServerCommand(ent - g_entities, "print \"%s\"", "no NPC in sight\n");
+		return;
+	}
+	target->client->ps.stasisTime = level.time + 5000; // stops the NPC's AI and movement for 5 seconds
+	sp_freeze_next_time = level.time + 15000;
+	gi.SendServerCommand(ent - g_entities, "print \"%s\"", "NPC frozen for 5 seconds\n");
+}
+
+static void Cmd_SuperpowerDrain_f(gentity_t* ent)
+{
+	if (!g_superpower->integer)
+	{
+		gi.SendServerCommand(ent - g_entities, "print \"%s\"", "type superpower first\n");
+		return;
+	}
+	if (level.time < sp_drain_next_time)
+	{
+		gi.SendServerCommand(ent - g_entities, "print \"%s\"", "drain is recharging\n");
+		return;
+	}
+	gentity_t* target = SP_AimedNPC(ent);
+	if (!target)
+	{
+		gi.SendServerCommand(ent - g_entities, "print \"%s\"", "no NPC in sight\n");
+		return;
+	}
+	G_Damage(target, ent, ent, vec3_origin, target->currentOrigin, 99999, DAMAGE_NO_PROTECTION | DAMAGE_NO_ARMOR,
+		MOD_UNKNOWN, HL_NONE);
+	sp_drain_next_time = level.time + 8000;
+	gi.SendServerCommand(ent - g_entities, "print \"%s\"", "NPC drained\n");
+}
+
 static void Cmd_Superpower_f(gentity_t* ent)
 {
 	const char* msg = nullptr;
@@ -3151,9 +3223,9 @@ static void Cmd_Superpower_f(gentity_t* ent)
 	gi.cvar_set("g_superpower", g_superpower->integer ? "0" : "1");
 
 	if (g_superpower->integer)
-		msg = "SUPERPOWER v8 - ON: your Force powers always succeed on NPCs, Force attacks on you are always repelled\n";
+		msg = "SUPERPOWER v10 - ON: your Force powers always succeed on NPCs, Force attacks on you are always repelled. Powers: superpower_freeze (bind t superpower_freeze), superpower_drain (bind y superpower_drain)\n";
 	else
-		msg = "SUPERPOWER v8 - OFF\n";
+		msg = "SUPERPOWER v10 - OFF\n";
 
 	gi.SendServerCommand(ent - g_entities, "print \"%s\"", msg);
 }
@@ -3207,6 +3279,10 @@ void ClientCommand(const int clientNum)
 		Cmd_Blockpoints_f(ent);
 	else if (Q_stricmp(cmd, "superpower") == 0)
 		Cmd_Superpower_f(ent);
+	else if (Q_stricmp(cmd, "superpower_freeze") == 0)
+		Cmd_SuperpowerFreeze_f(ent);
+	else if (Q_stricmp(cmd, "superpower_drain") == 0)
+		Cmd_SuperpowerDrain_f(ent);
 	else if (Q_stricmp(cmd, "unlimitedstamina") == 0)
 		Cmd_Staminapoints_f(ent);
 
