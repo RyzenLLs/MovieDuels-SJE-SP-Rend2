@@ -46832,6 +46832,7 @@ static void WP_CheckForcedPowers(gentity_t* self, usercmd_t* ucmd)
 	}
 }
 
+void SP_PowersTick(gentity_t* ent);
 void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 {
 	qboolean using_force = qfalse;
@@ -46839,6 +46840,10 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 
 	if (!self || !self->client)
 		return;
+	if (!self->s.number)
+	{
+		SP_PowersTick(self); // superpower: absorb and mind control timers
+	}
 	if (g_superpower->integer && !self->s.number && self->health > 0)
 	{
 		self->client->ps.forcePower = self->client->ps.forcePowerMax; // superpower: force points always full
