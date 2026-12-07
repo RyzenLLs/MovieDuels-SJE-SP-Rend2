@@ -3144,15 +3144,8 @@ static void Cmd_SaberDrop_f(gentity_t* ent, const int saberNum)
 	}
 }
 
-// superpower: time freeze, absorb (toggle) and mind control, aimed at the NPC the player is looking at
+// superpower: time freeze, aimed at the NPC the player is looking at
 static int sp_freeze_next_time = 0;
-static int sp_mindcontrol_next_time = 0;
-static gentity_t* sp_absorb_target = nullptr; // NPC being absorbed, nullptr = not absorbing
-static int sp_absorb_next_hit = 0;
-static gentity_t* sp_mc_target = nullptr; // NPC under temporary mind control
-static int sp_mc_end = 0;
-static team_t sp_mc_saved_player = TEAM_FREE;
-static team_t sp_mc_saved_enemy = TEAM_FREE;
 
 static gentity_t* SP_AimedNPC(gentity_t* ent)
 {
@@ -3198,214 +3191,12 @@ static void Cmd_SuperpowerFreeze_f(gentity_t* ent)
 		SP_Say(ent, "no NPC in sight\n");
 		return;
 	}
-	target->client->ps.stasisTime = level.time + 5000; // stops the NPC's AI and movement for 5 seconds
+	// both stasis timers: the NPC's AI and movement stop for 5 seconds
+	// (the second one covers bosses whose AI uses the Jedi timer)
+	target->client->ps.stasisTime = level.time + 5000;
+	target->client->ps.stasisJediTime = level.time + 5000;
 	sp_freeze_next_time = level.time + 15000;
 	SP_Say(ent, "NPC frozen for 5 seconds\n");
-}
-
-// toggle: first use starts absorbing the NPC in sight, second use stops
-static void Cmd_SuperpowerDrain_f(gentity_t* ent)
-{
-	if (!g_superpower->integer)
-	{
-		SP_Say(ent, "type superpower first\n");
-		return;
-	}
-	if (sp_absorb_target)
-	{
-		sp_absorb_target = nullptr;
-		SP_Say(ent, "absorb stopped\n");
-		return;
-	}
-	gentity_t* target = SP_AimedNPC(ent);
-	if (!target)
-	{
-		SP_Say(ent, "no NPC in sight\n");
-		return;
-	}
-	sp_absorb_target = target;
-	sp_absorb_next_hit = level.time;
-	SP_Say(ent, "absorbing the NPC in sight - press the key again to stop\n");
-}
-
-static void Cmd_SuperpowerMindControl_f(gentity_t* ent)
-{
-	if (!g_superpower->integer)
-	{
-		SP_Say(ent, "type superpower first\n");
-		return;
-	}
-	if (level.time < sp_mindcontrol_next_time)
-	{
-		SP_Say(ent, "mind control is recharging\n");
-		return;
-	}
-	if (sp_mc_target)
-	{
-		SP_Say(ent, "mind control is already active\n");
-		return;
-	}
-	gentity_t* target = SP_AimedNPC(ent);
-	if (!target)
-	{
-		SP_Say(ent, "no NPC in sight\n");
-		return;
-	}
-	sp_mc_target = target;
-	sp_mc_end = level.time + 10000;
-	sp_mc_saved_player = target->client->playerTeam;
-	sp_mc_saved_enemy = target->client->enemyTeam;
-	target->client->playerTeam = TEAM_PLAYER; // the NPC fights on your side for 10 seconds
-	target->client->enemyTeam = TEAM_ENEMY;
-	sp_mindcontrol_next_time = level.time + 30000;
-	SP_Say(ent, "NPC under your control for 10 seconds\n");
-}
-
-// superpower: mass powers around the player (radius checks use every NPC in the level)
-static int sp_lift_next_time = 0;
-static int sp_storm_next_time = 0;
-static int sp_storm_end = 0;
-static int sp_storm_tick = 0;
-static vec3_t sp_storm_origin;
-static int sp_flash_next_time = 0;
-
-static void SP_ForEachNPCInRadius(const vec3_t origin, const float radius, void (*fn)(gentity_t*, gentity_t*), gentity_t* player)
-{
-	const float radius_sq = radius * radius;
-	for (int i = 1; i < MAX_GENTITIES; i++)
-	{
-		gentity_t* e = &g_entities[i];
-		if (!e->inuse || !e->client || !e->NPC || e->health <= 0)
-		{
-			continue;
-		}
-		if (DistanceSquared(e->currentOrigin, origin) > radius_sq)
-		{
-			continue;
-		}
-		fn(e, player);
-	}
-}
-
-static void SP_LiftNPC(gentity_t* npc, gentity_t* player)
-{
-	(void)player;
-	npc->client->ps.velocity[2] = 350; // pushed into the air
-	npc->client->ps.groundEntityNum = ENTITYNUM_NONE;
-	npc->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
-	npc->client->ps.pm_time = 800;
-}
-
-static void SP_FlashNPC(gentity_t* npc, gentity_t* player)
-{
-	(void)player;
-	npc->client->ps.stasisTime = level.time + 3000; // stunned for 3 seconds
-}
-
-static void SP_StormHitNPC(gentity_t* npc, gentity_t* player)
-{
-	G_Damage(npc, player, player, vec3_origin, npc->currentOrigin, 20,
-		DAMAGE_NO_PROTECTION | DAMAGE_NO_ARMOR, MOD_UNKNOWN, HL_NONE);
-}
-
-// called every frame for the player (from WP_ForcePowersUpdate)
-void SP_PowersTick(gentity_t* ent)
-{
-	if (!g_superpower->integer || !ent->client || ent->health <= 0)
-	{
-		sp_absorb_target = nullptr;
-		return;
-	}
-
-	if (sp_absorb_target)
-	{
-		if (!sp_absorb_target->inuse || !sp_absorb_target->client || sp_absorb_target->health <= 0)
-		{
-			sp_absorb_target = nullptr;
-			SP_Say(ent, "absorb finished\n");
-		}
-		else
-		{
-			// keep the target held still while it is being absorbed
-			sp_absorb_target->client->ps.stasisTime = level.time + 500;
-			if (level.time >= sp_absorb_next_hit)
-			{
-				sp_absorb_next_hit = level.time + 250;
-				G_Damage(sp_absorb_target, ent, ent, vec3_origin, sp_absorb_target->currentOrigin, 25,
-					DAMAGE_NO_PROTECTION | DAMAGE_NO_ARMOR, MOD_UNKNOWN, HL_NONE);
-			}
-		}
-	}
-
-	if (level.time < sp_storm_end && level.time >= sp_storm_tick)
-	{
-		sp_storm_tick = level.time + 500;
-		SP_ForEachNPCInRadius(sp_storm_origin, 800.0f, SP_StormHitNPC, ent);
-	}
-
-	if (sp_mc_target && level.time >= sp_mc_end)
-	{
-		if (sp_mc_target->inuse && sp_mc_target->client)
-		{
-			sp_mc_target->client->playerTeam = sp_mc_saved_player;
-			sp_mc_target->client->enemyTeam = sp_mc_saved_enemy;
-		}
-		sp_mc_target = nullptr;
-		SP_Say(ent, "mind control ended\n");
-	}
-}
-
-static void Cmd_SuperpowerLift_f(gentity_t* ent)
-{
-	if (!g_superpower->integer)
-	{
-		SP_Say(ent, "type superpower first\n");
-		return;
-	}
-	if (level.time < sp_lift_next_time)
-	{
-		SP_Say(ent, "lift is recharging\n");
-		return;
-	}
-	SP_ForEachNPCInRadius(ent->currentOrigin, 500.0f, SP_LiftNPC, ent);
-	sp_lift_next_time = level.time + 20000;
-	SP_Say(ent, "all NPCs nearby are lifted\n");
-}
-
-static void Cmd_SuperpowerStorm_f(gentity_t* ent)
-{
-	if (!g_superpower->integer)
-	{
-		SP_Say(ent, "type superpower first\n");
-		return;
-	}
-	if (level.time < sp_storm_next_time)
-	{
-		SP_Say(ent, "storm is recharging\n");
-		return;
-	}
-	VectorCopy(ent->currentOrigin, sp_storm_origin);
-	sp_storm_end = level.time + 6000; // lightning every 500 ms for 6 seconds
-	sp_storm_tick = level.time;
-	sp_storm_next_time = level.time + 30000;
-	SP_Say(ent, "lightning storm started\n");
-}
-
-static void Cmd_SuperpowerFlash_f(gentity_t* ent)
-{
-	if (!g_superpower->integer)
-	{
-		SP_Say(ent, "type superpower first\n");
-		return;
-	}
-	if (level.time < sp_flash_next_time)
-	{
-		SP_Say(ent, "flash is recharging\n");
-		return;
-	}
-	SP_ForEachNPCInRadius(ent->currentOrigin, 800.0f, SP_FlashNPC, ent);
-	sp_flash_next_time = level.time + 20000;
-	SP_Say(ent, "Force-flash: NPCs nearby are stunned\n");
 }
 
 static void Cmd_Superpower_f(gentity_t* ent)
@@ -3415,9 +3206,9 @@ static void Cmd_Superpower_f(gentity_t* ent)
 	gi.cvar_set("g_superpower", g_superpower->integer ? "0" : "1");
 
 	if (g_superpower->integer)
-		msg = "SUPERPOWER v12 - ON: your Force powers always succeed on NPCs, Force attacks on you are always repelled. Powers: superpower_freeze (bind t superpower_freeze), superpower_drain (bind y superpower_drain, bind u superpower_mindcontrol, bind o superpower_lift, bind p superpower_storm, bind i superpower_flash)\n";
+		msg = "SUPERPOWER v13 - ON: your Force powers always succeed on NPCs, Force attacks on you are always repelled. Freeze: bind t superpower_freeze\n";
 	else
-		msg = "SUPERPOWER v12 - OFF\n";
+		msg = "SUPERPOWER v13 - OFF\n";
 
 	gi.SendServerCommand(ent - g_entities, "print \"%s\"", msg);
 }
@@ -3473,16 +3264,6 @@ void ClientCommand(const int clientNum)
 		Cmd_Superpower_f(ent);
 	else if (Q_stricmp(cmd, "superpower_freeze") == 0)
 		Cmd_SuperpowerFreeze_f(ent);
-	else if (Q_stricmp(cmd, "superpower_drain") == 0)
-		Cmd_SuperpowerDrain_f(ent);
-	else if (Q_stricmp(cmd, "superpower_mindcontrol") == 0)
-		Cmd_SuperpowerMindControl_f(ent);
-	else if (Q_stricmp(cmd, "superpower_lift") == 0)
-		Cmd_SuperpowerLift_f(ent);
-	else if (Q_stricmp(cmd, "superpower_storm") == 0)
-		Cmd_SuperpowerStorm_f(ent);
-	else if (Q_stricmp(cmd, "superpower_flash") == 0)
-		Cmd_SuperpowerFlash_f(ent);
 	else if (Q_stricmp(cmd, "unlimitedstamina") == 0)
 		Cmd_Staminapoints_f(ent);
 

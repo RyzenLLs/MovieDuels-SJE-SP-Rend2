@@ -207,6 +207,16 @@ static qboolean SP_PlayerPower(const gentity_t* self)
 	return (g_superpower->integer && !self->s.number) ? qtrue : qfalse;
 }
 
+// superpower: NPCs marked 'no force' (Snoke, Palpatine, ...) can't be hit by the player's Force powers
+static qboolean SP_NoForceBlocks(const gentity_t* target, const gentity_t* attacker)
+{
+	if (!target->NPC || !(target->NPC->scriptFlags & SCF_NO_FORCE))
+	{
+		return qfalse;
+	}
+	return (attacker && SP_PlayerPower(attacker)) ? qfalse : qtrue;
+}
+
 // superpower: true while the player is gripping this NPC (the NPC is held by the player)
 static qboolean SP_VictimHeldByPlayer(const gentity_t* victim)
 {
@@ -25135,7 +25145,7 @@ qboolean WP_ForceThrowable(gentity_t* ent, const gentity_t* forward_ent, const g
 	}
 	if (ent->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(ent))
 	{
-		if (!in_camera && ent->NPC && ent->NPC->scriptFlags & SCF_NO_FORCE)
+		if (!in_camera && SP_NoForceBlocks(ent, self))
 		{
 			if (PM_DeathCinAnim(ent->client->ps.legsAnim))
 			{
@@ -34105,7 +34115,7 @@ void ForceTelepathy(gentity_t* self)
 	}
 	if (traceEnt->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(traceEnt))
 	{
-		if (!in_camera && traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+		if (!in_camera && SP_NoForceBlocks(traceEnt, self))
 		{
 			return;
 		}
@@ -34487,14 +34497,13 @@ void ForceGrip(gentity_t* self)
 		return;
 	}
 #ifdef JK2_RAGDOLL_GRIPNOHEALTH
-	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || traceEnt->NPC && traceEnt->NPC->scriptFlags &
-		SCF_NO_FORCE)
+	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || SP_NoForceBlocks(traceEnt, self))
 	{
 		return;
 	}
 #else
 	//rww - RAGDOLL_END
-	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE))
+	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || SP_NoForceBlocks(traceEnt, self))
 	{
 		return;
 	}
@@ -35126,7 +35135,7 @@ void ForceFear(gentity_t* self)
 	{// a script-invisible NPC (set_invisible) is not there: no force reaction
 		return;
 	}
-	if (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+	if (SP_NoForceBlocks(traceEnt, self))
 	{
 		return;
 	}
@@ -36627,7 +36636,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 	{// a script-invisible NPC (set_invisible) is not there: no force reaction
 		return;
 	}
-	if (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+	if (SP_NoForceBlocks(traceEnt, self))
 	{
 		if (!in_camera
 			&& traceEnt->health > 0)
@@ -37428,7 +37437,7 @@ static void ForceLightningDamage_AMD(gentity_t* self, gentity_t* traceEnt, vec3_
 	{// a script-invisible NPC (set_invisible) is not there: no force reaction
 		return;
 	}
-	if (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+	if (SP_NoForceBlocks(traceEnt, self))
 	{
 		if (!in_camera
 			&& traceEnt->health > 0)
@@ -38494,7 +38503,7 @@ static void ForceLightningDamage_MD(gentity_t* self, gentity_t* traceEnt, vec3_t
 	{// a script-invisible NPC (set_invisible) is not there: no force reaction
 		return;
 	}
-	if (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+	if (SP_NoForceBlocks(traceEnt, self))
 	{
 		if (!in_camera
 			&& traceEnt->health > 0)
@@ -39714,7 +39723,7 @@ qboolean ForceDrain2(gentity_t* self)
 	}
 	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || traceEnt->health <= 0 && traceEnt->takedamage
 		||
-		traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+		SP_NoForceBlocks(traceEnt, self))
 	{
 		return qfalse;
 	}
@@ -41877,7 +41886,7 @@ static void ForceStasisWide(const gentity_t* self, gentity_t* traceEnt)
 	{
 		if (!in_camera &&
 			traceEnt->NPC &&
-			(traceEnt->NPC->scriptFlags & SCF_NO_FORCE))
+			SP_NoForceBlocks(traceEnt, self))
 		{
 			return;
 		}
@@ -42452,7 +42461,7 @@ void ForceStasis(gentity_t* self)
 	}
 	if (traceEnt->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(traceEnt))
 	{
-		if (!in_camera && traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+		if (!in_camera && SP_NoForceBlocks(traceEnt, self))
 		{
 			return;
 		}
@@ -42848,14 +42857,13 @@ void ForceGrasp(gentity_t* self)
 		return;
 	}
 #ifdef JK2_RAGDOLL_GRIPNOHEALTH
-	if (!traceEnt || traceEnt == self || traceEnt->bmodel || traceEnt->NPC && traceEnt->NPC->scriptFlags &
-		SCF_NO_FORCE)
+	if (!traceEnt || traceEnt == self || traceEnt->bmodel || SP_NoForceBlocks(traceEnt, self))
 	{
 		return;
 	}
 #else
 	//rww - RAGDOLL_END
-	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE))
+	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || SP_NoForceBlocks(traceEnt, self))
 	{
 		return;
 	}
@@ -46832,7 +46840,6 @@ static void WP_CheckForcedPowers(gentity_t* self, usercmd_t* ucmd)
 	}
 }
 
-void SP_PowersTick(gentity_t* ent);
 void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 {
 	qboolean using_force = qfalse;
@@ -46840,10 +46847,6 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 
 	if (!self || !self->client)
 		return;
-	if (!self->s.number)
-	{
-		SP_PowersTick(self); // superpower: absorb and mind control timers
-	}
 	if (g_superpower->integer && !self->s.number && self->health > 0)
 	{
 		self->client->ps.forcePower = self->client->ps.forcePowerMax; // superpower: force points always full
