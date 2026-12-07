@@ -25375,6 +25375,10 @@ qboolean WP_ForceThrowable(gentity_t* ent, const gentity_t* forward_ent, const g
 
 static qboolean PlayerisResistingForceThrow(const gentity_t* player, gentity_t* attacker)
 {
+	if (g_superpower->integer && !player->s.number && player->health > 0)
+	{
+		return qtrue; // superpower: player always repels Force attacks
+	}
 	if (player->health <= 0)
 	{
 		return qfalse;
@@ -25470,6 +25474,10 @@ static qboolean PlayerisResistingForceThrow(const gentity_t* player, gentity_t* 
 
 static qboolean ShouldPlayerResistForceThrow(const gentity_t* player, gentity_t* attacker, const qboolean pull)
 {
+	if (g_superpower->integer && !player->s.number && player->health > 0)
+	{
+		return qtrue; // superpower: player always repels Force attacks
+	}
 	if (player->health <= 1)
 	{
 		return qfalse;
@@ -26025,6 +26033,10 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 	if (self->client->NPC_class == CLASS_GUARD || jedi_jedi_master_low(self))
 	{
 		is_class_guard = qtrue;
+	}
+	if (g_superpower->integer && !self->s.number)
+	{
+		no_resist = qtrue; // superpower: player's Force powers always succeed
 	}
 
 	VectorCopy(self->client->ps.viewangles, fwdangles);
@@ -27663,6 +27675,10 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 	if (self->client->NPC_class == CLASS_GUARD || jedi_jedi_master_low(self))
 	{
 		is_class_guard = qtrue;
+	}
+	if (g_superpower->integer && !self->s.number)
+	{
+		no_resist = qtrue; // superpower: player's Force powers always succeed
 	}
 
 	VectorCopy(self->client->ps.viewangles, fwdangles);
@@ -29378,6 +29394,10 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 	if (self->client->NPC_class == CLASS_GUARD || jedi_jedi_master_low(self))
 	{
 		is_class_guard = qtrue;
+	}
+	if (g_superpower->integer && !self->s.number)
+	{
+		no_resist = qtrue; // superpower: player's Force powers always succeed
 	}
 
 	VectorCopy(self->client->ps.viewangles, fwdangles);

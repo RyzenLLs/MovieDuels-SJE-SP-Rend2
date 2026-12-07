@@ -151,6 +151,7 @@ cvar_t* g_stepSlideFix;
 cvar_t* g_sex;
 cvar_t* g_spskill;
 cvar_t* g_cheats;
+cvar_t* g_superpower;
 cvar_t* g_developer;
 cvar_t* g_timescale;
 cvar_t* g_knockback;
@@ -1020,6 +1021,7 @@ static void G_InitCvars()
 	g_AllowSmashDown = gi.cvar("g_allowsmashdown", "0", CVAR_ARCHIVE);
 
 	g_NPCAnimationStyle = gi.cvar("g_npcanimationstyle", "0", CVAR_ROM);
+	g_superpower = gi.cvar("g_superpower", "0", CVAR_ARCHIVE | CVAR_NORESTART); // superpower mod: 0 off, 1 on
 }
 
 /*

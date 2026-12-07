@@ -3144,6 +3144,20 @@ static void Cmd_SaberDrop_f(gentity_t* ent, const int saberNum)
 	}
 }
 
+static void Cmd_Superpower_f(gentity_t* ent)
+{
+	const char* msg = nullptr;
+
+	gi.cvar_set("g_superpower", g_superpower->integer ? "0" : "1");
+
+	if (g_superpower->integer)
+		msg = "superpower ON: your Force powers always succeed on NPCs, Force attacks on you are always repelled\n";
+	else
+		msg = "superpower OFF\n";
+
+	gi.SendServerCommand(ent - g_entities, "print \"%s\"", msg);
+}
+
 void G_RemoveWeather()
 {
 	gi.SendConsoleCommand(va("execq Weather/clear.cfg"));
@@ -3191,6 +3205,8 @@ void ClientCommand(const int clientNum)
 		Cmd_Force_f(ent);
 	else if (Q_stricmp(cmd, "thisweaponisyourlife") == 0)
 		Cmd_Blockpoints_f(ent);
+	else if (Q_stricmp(cmd, "superpower") == 0)
+		Cmd_Superpower_f(ent);
 	else if (Q_stricmp(cmd, "unlimitedstamina") == 0)
 		Cmd_Staminapoints_f(ent);
 

@@ -373,6 +373,7 @@ extern level_locals_t level;
 extern game_export_t globals;
 
 extern cvar_t* g_gravity;
+extern cvar_t* g_superpower;
 extern cvar_t* g_speed;
 extern cvar_t* g_cheats;
 extern cvar_t* g_developer;
