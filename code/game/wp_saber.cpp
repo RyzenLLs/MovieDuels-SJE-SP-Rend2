@@ -217,6 +217,12 @@ static qboolean SP_NoForceBlocks(const gentity_t* target, const gentity_t* attac
 	return (attacker && SP_PlayerPower(attacker)) ? qfalse : qtrue;
 }
 
+// superpower: the player's thrown saber can't be knocked away, blocked or deflected by NPCs
+static qboolean SP_PlayerThrowing(const gentity_t* thrower)
+{
+	return (thrower && thrower->client && thrower->client->ps.saberInFlight && SP_PlayerPower(thrower)) ? qtrue : qfalse;
+}
+
 // superpower: true while the player is gripping this NPC (the NPC is held by the player)
 static qboolean SP_VictimHeldByPlayer(const gentity_t* victim)
 {
@@ -5517,7 +5523,7 @@ static qboolean WP_SaberDamageForTrace(const int ignore,
 	if (hitEnt->contents & CONTENTS_LIGHTSABER)
 	{
 		// Thrown saber vs saber owner special handling
-		if (attacker && attacker->client && attacker->client->ps.saberInFlight)
+		if (attacker && attacker->client && attacker->client->ps.saberInFlight && !SP_PlayerThrowing(attacker))
 		{
 			if (owner && owner->s.number &&
 				owner->client && owner->NPC && owner->health > 0)
@@ -5713,7 +5719,7 @@ static qboolean WP_SaberDamageForTrace(const int ignore,
 	}
 
 	// Thrown saber vs special bosses / shielded targets
-	if (attacker && attacker->client && attacker->client->ps.saberInFlight)
+	if (attacker && attacker->client && attacker->client->ps.saberInFlight && !SP_PlayerThrowing(attacker))
 	{
 		const qboolean hit_valid = (qboolean)(
 			(hitEnt && hitEnt->client && hitEnt->health > 0 &&
@@ -8812,7 +8818,7 @@ static void WP_SaberDamageTrace(gentity_t* ent, int saberNum, int bladeNum)
 		//FIXME: check for certain anims, facing, etc, to make them lock into a sabers-locked pose
 		//SEF_LOCKED
 
-		if (ent->client->ps.saberInFlight && saberNum == 0 &&
+		if (ent->client->ps.saberInFlight && saberNum == 0 && !SP_PlayerPower(ent) &&
 			ent->client->ps.saber[saberNum].blade[bladeNum].active &&
 			ent->client->ps.saberEntityNum != ENTITYNUM_NONE &&
 			ent->client->ps.saberEntityState != SES_RETURNING)
@@ -10594,7 +10600,7 @@ static void wp_saber_damage_trace_amd(gentity_t* ent, int saberNum, int bladeNum
 					&hit_owner->client->ps);
 		}
 
-		if (ent->client->ps.saberInFlight && saberNum == 0 &&
+		if (ent->client->ps.saberInFlight && saberNum == 0 && !SP_PlayerPower(ent) &&
 			ent->client->ps.saber[saberNum].blade[bladeNum].active &&
 			ent->client->ps.saberEntityNum != ENTITYNUM_NONE &&
 			ent->client->ps.saberEntityState != SES_RETURNING)
@@ -12006,7 +12012,7 @@ static void WP_SaberDamageTrace_MD(gentity_t* ent, int saberNum, int bladeNum)
 					&hit_owner->client->ps);
 		}
 
-		if (ent->client->ps.saberInFlight && saberNum == 0 &&
+		if (ent->client->ps.saberInFlight && saberNum == 0 && !SP_PlayerPower(ent) &&
 			ent->client->ps.saber[saberNum].blade[bladeNum].active &&
 			ent->client->ps.saberEntityNum != ENTITYNUM_NONE &&
 			ent->client->ps.saberEntityState != SES_RETURNING)
@@ -13891,7 +13897,7 @@ static void WP_SaberImpact(gentity_t* owner, gentity_t* saber, trace_t* trace)
 	//===========================
 	// Boss / shielded targets deflect thrown sabers
 	//===========================
-	else if (other &&
+	else if (!SP_PlayerThrowing(owner) && other &&
 		other->client &&
 		other->health > 0 &&
 		((other->NPC &&
@@ -13902,7 +13908,7 @@ static void WP_SaberImpact(gentity_t* owner, gentity_t* saber, trace_t* trace)
 			other->client->NPC_class == CLASS_JANGODUAL ||
 			other->client->ps.powerups[PW_GALAK_SHIELD] > 0))
 	{
-		// Boss-type characters slap thrown sabers aside
+		// Boss-type characters slap thrown sabers aside (superpower: never for the player's saber)
 		WP_SaberDrop(owner, saber);
 
 		if (owner &&
