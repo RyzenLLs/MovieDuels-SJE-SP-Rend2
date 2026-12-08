@@ -1810,6 +1810,16 @@ void NPC_Begin(gentity_t* ent)
 		ent->max_health = client->pers.maxHealth = client->ps.stats[STAT_MAX_HEALTH] = 100;
 	}
 
+	// superpower: every NPC gets its own random IQ 1-5 at spawn (1 = dumb trooper, 5 = clever Jedi).
+	// IQ sets reaction time (NPC_ReactionTime), aim and evasion (dodging). Class tweaks below still apply.
+	if (g_superpower->integer && ent->s.number >= MAX_CLIENTS)
+	{
+		const int iq = Q_irand(1, 5);
+		ent->NPC->stats.reactions = iq;
+		ent->NPC->stats.aim = iq;
+		ent->NPC->stats.evasion = iq;
+	}
+
 	if (!Q_stricmp("rodian", ent->NPC_type))
 	{
 		//sniper
